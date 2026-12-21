@@ -1,0 +1,44 @@
+# Maven build output
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# Environment & secrets
+.env
+.env.*
+*.env
+!.env.example
+application-local.yml
+application-local.yaml
+application-local.properties
+*.pem
+*.key
+*.jks
+*.p12
+*.keystore
+credentials*.json
+secrets.*
+
+# Database & heap dumps
+*.dump
+*.hprof
+*.mv.db
+*.trace.db
+
+# IDEs
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
