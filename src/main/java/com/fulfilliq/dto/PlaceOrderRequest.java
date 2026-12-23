@@ -1,5 +1,6 @@
 package com.fulfilliq.dto;
 
+import com.fulfilliq.entity.PaymentMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -24,6 +25,12 @@ public record PlaceOrderRequest(
 
         @NotEmpty(message = "Order must contain at least one item")
         @Valid
-        List<OrderItemRequest> items
+        List<OrderItemRequest> items,
+
+        PaymentMethod paymentMethod
 ) {
+    public PlaceOrderRequest(String customerName, String customerEmail, String shippingAddress,
+                             List<OrderItemRequest> items) {
+        this(customerName, customerEmail, shippingAddress, items, PaymentMethod.CASH_ON_DELIVERY);
+    }
 }

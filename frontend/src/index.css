@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Times New Roman', Times, Georgia, serif;
+    scroll-behavior: smooth;
+    background-color: #faf8f4;
+    color: #1f2933;
+  }
+
+  body {
+    font-family: 'Times New Roman', Times, Georgia, serif;
+    background-color: #faf8f4;
+    color: #1f2933;
+    overflow-x: hidden;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: 'Times New Roman', Times, Georgia, serif;
+  }
+
+  /* Subtle warm focus rings for keyboard accessibility */
+  :focus-visible {
+    outline: 2px solid #2c5270;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .paper-panel {
+    @apply bg-paper border border-sand rounded-lg shadow-paper;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-steel px-4 py-2 text-sm font-semibold text-white
+           border border-steel transition-all duration-150 ease-out
+           hover:bg-steel-dark hover:border-steel-dark
+           active:scale-[0.985] disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-paper px-4 py-2 text-sm font-semibold text-ink
+           border border-divider transition-all duration-150 ease-out
+           hover:bg-cream hover:border-ink-muted
+           active:scale-[0.985] disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-burgundy px-4 py-2 text-sm font-semibold text-white
+           border border-burgundy transition-all duration-150 ease-out
+           hover:bg-[#822f2f] hover:border-[#822f2f]
+           active:scale-[0.985] disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-ink-secondary
+           transition-colors duration-150 hover:bg-cream hover:text-ink active:scale-[0.985];
+  }
+
+  .field-label {
+    @apply block text-xs uppercase tracking-[0.07em] text-ink-secondary font-semibold mb-1.5;
+  }
+
+  .field-input {
+    @apply w-full rounded-md border border-divider bg-paper px-3 py-2 text-[15px] text-ink
+           placeholder:text-ink-muted transition-colors duration-150
+           hover:border-ink-muted focus:border-steel focus:ring-2 focus:ring-steel/15 focus:outline-none;
+  }
+
+  .field-error {
+    @apply mt-1 text-xs text-burgundy;
+  }
+
+  .section-eyebrow {
+    @apply text-[11px] uppercase tracking-[0.11em] text-ink-muted font-semibold;
+  }
+
+  .skeleton-bar {
+    background: linear-gradient(90deg, #f4f1ea 25%, #ebe6dc 50%, #f4f1ea 75%);
+    background-size: 200% 100%;
+    @apply animate-shimmer rounded;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Recharts typography consistency */
+.recharts-text,
+.recharts-cartesian-axis-tick-value,
+.recharts-legend-item-text,
+.recharts-default-tooltip {
+  font-family: 'Times New Roman', Times, Georgia, serif !important;
+}
+
+/* Soften OpenStreetMap basemap tiles to harmonize with the warm ivory palette */
+.leaflet-tile-pane {
+  filter: saturate(0.72) brightness(1.03) contrast(0.95);
+}
+
+/* Refined scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f4f1ea;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cfc6b7;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b7ad9d;
+}
+
+/* Accessibility: respect reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

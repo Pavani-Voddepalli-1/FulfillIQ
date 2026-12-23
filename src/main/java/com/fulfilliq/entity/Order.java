@@ -65,8 +65,52 @@ public class Order {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Column(name = "customer_user_id")
+    private Long customerUserId;
+
+    @Column(name = "split_fulfilment", nullable = false)
+    private boolean splitFulfilment = false;
+
+    @Column(name = "picking_started_at")
+    private Instant pickingStartedAt;
+
+    @Column(name = "packed_at")
+    private Instant packedAt;
+
+    @Column(name = "dispatched_at")
+    private Instant dispatchedAt;
+
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
+    @Column(name = "return_reason", length = 400)
+    private String returnReason;
+
+    @Column(name = "return_status", length = 24)
+    private String returnStatus;
+
+    @Column(name = "refund_status", length = 24)
+    private String refundStatus;
+
+    @Column(name = "return_requested_at")
+    private Instant returnRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", nullable = false, length = 32)
+    private PaymentMethod paymentMethod = PaymentMethod.CASH_ON_DELIVERY;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 32)
+    private PaymentStatus paymentStatus = PaymentStatus.COD_PENDING;
+
+    @Column(name = "payment_reference", length = 120)
+    private String paymentReference;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<OrderAllocation> allocations = new ArrayList<>();
 
     public Order() {
     }
@@ -211,4 +255,39 @@ public class Order {
     public List<OrderItem> getItems() {
         return items;
     }
+
+    public List<OrderAllocation> getAllocations() {
+        return allocations;
+    }
+
+    public void addAllocation(OrderAllocation allocation) {
+        allocations.add(allocation);
+    }
+
+    public Long getCustomerUserId() { return customerUserId; }
+    public void setCustomerUserId(Long customerUserId) { this.customerUserId = customerUserId; }
+    public boolean isSplitFulfilment() { return splitFulfilment; }
+    public void setSplitFulfilment(boolean splitFulfilment) { this.splitFulfilment = splitFulfilment; }
+    public Instant getPickingStartedAt() { return pickingStartedAt; }
+    public void setPickingStartedAt(Instant pickingStartedAt) { this.pickingStartedAt = pickingStartedAt; }
+    public Instant getPackedAt() { return packedAt; }
+    public void setPackedAt(Instant packedAt) { this.packedAt = packedAt; }
+    public Instant getDispatchedAt() { return dispatchedAt; }
+    public void setDispatchedAt(Instant dispatchedAt) { this.dispatchedAt = dispatchedAt; }
+    public Instant getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(Instant deliveredAt) { this.deliveredAt = deliveredAt; }
+    public String getReturnReason() { return returnReason; }
+    public void setReturnReason(String returnReason) { this.returnReason = returnReason; }
+    public String getReturnStatus() { return returnStatus; }
+    public void setReturnStatus(String returnStatus) { this.returnStatus = returnStatus; }
+    public String getRefundStatus() { return refundStatus; }
+    public void setRefundStatus(String refundStatus) { this.refundStatus = refundStatus; }
+    public Instant getReturnRequestedAt() { return returnRequestedAt; }
+    public void setReturnRequestedAt(Instant returnRequestedAt) { this.returnRequestedAt = returnRequestedAt; }
+    public PaymentMethod getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(PaymentMethod paymentMethod) { this.paymentMethod = paymentMethod; }
+    public PaymentStatus getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(PaymentStatus paymentStatus) { this.paymentStatus = paymentStatus; }
+    public String getPaymentReference() { return paymentReference; }
+    public void setPaymentReference(String paymentReference) { this.paymentReference = paymentReference; }
 }

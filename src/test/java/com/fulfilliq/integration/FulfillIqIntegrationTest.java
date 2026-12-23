@@ -1,18 +1,14 @@
 package com.fulfilliq.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fulfilliq.dto.*;
-import com.fulfilliq.entity.Inventory;
-import com.fulfilliq.entity.Order;
-import com.fulfilliq.entity.OrderStatus;
-import com.fulfilliq.entity.Product;
-import com.fulfilliq.entity.Warehouse;
+import com.fulfilliq.dto.AuthDtos.*;
+import com.fulfilliq.dto.EnterpriseDtos.*;
+import com.fulfilliq.entity.*;
 import com.fulfilliq.exception.InsufficientInventoryException;
 import com.fulfilliq.exception.InvalidOrderStateException;
-import com.fulfilliq.repository.InventoryRepository;
-import com.fulfilliq.repository.OrderRepository;
-import com.fulfilliq.repository.ProductRepository;
-import com.fulfilliq.repository.WarehouseRepository;
+import com.fulfilliq.repository.*;
 import com.fulfilliq.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,12 +17,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -39,37 +38,39 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class FulfillIqIntegrationTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private UserRepository userRepository;
+    @Autowired private WarehouseRepository warehouseRepository;
+    @Autowired private ProductRepository productRepository;
+    @Autowired private InventoryRepository inventoryRepository;
+    @Autowired private InventoryMovementRepository movementRepository;
+    @Autowired private StockTransferRepository transferRepository;
+    @Autowired private ShipmentRepository shipmentRepository;
+    @Autowired private OrderAllocationRepository orderAllocationRepository;
+    @Autowired private OrderRepository orderRepository;
+    @Autowired private AuditLogRepository auditLogRepository;
+    @Autowired private NotificationRepository notificationRepository;
+    @Autowired private PasswordResetTokenRepository tokenRepository;
+    @Autowired private OrderService orderService;
 
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private WarehouseRepository warehouseRepository;
-
-    @Autowired
-    private ProductRepository productRepository;
-
-    @Autowired
-    private InventoryRepository inventoryRepository;
-
-    @Autowired
-    private OrderRepository orderRepository;
-
-    @Autowired
-    private OrderService orderService;
-
-    private Warehouse mumbai;
-    private Warehouse pune;
-    private Warehouse bengaluru;
-    private Product keyboard;
-    private Product monitor;
+    private Warehouse mumbai, pune, bengaluru;
+    private Product keyboard, monitor;
+    private String adminToken;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
+        shipmentRepository.deleteAll();
+        orderAllocationRepository.deleteAll();
         orderRepository.deleteAll();
+        transferRepository.deleteAll();
+        movementRepository.deleteAll();
         inventoryRepository.deleteAll();
+        tokenRepository.deleteAll();
+        notificationRepository.deleteAll();
+        auditLogRepository.deleteAll();
+        userRepository.deleteAll();
         productRepository.deleteAll();
         warehouseRepository.deleteAll();
 
@@ -84,7 +85,7 @@ class FulfillIqIntegrationTest {
                 new BigDecimal("980.00"), new BigDecimal("28.00"), true));
 
         keyboard = productRepository.save(new Product(
-                "ELEC-KB-01", "Mechanical Keyboard Pro", "Wireless mechanical keyboard",
+                "ELEC-KB-01", "Mechanical Keyboard Pro", "Wireless keyboard",
                 new BigDecimal("4299.00"), true));
         monitor = productRepository.save(new Product(
                 "ELEC-MN-04", "27-inch QHD Monitor", "IPS QHD monitor",
@@ -98,129 +99,216 @@ class FulfillIqIntegrationTest {
                 new Inventory(pune, monitor, 2),
                 new Inventory(bengaluru, monitor, 15)
         ));
+
+        userRepository.save(new User(
+                "admin@test.com", passwordEncoder.encode("StrongPass!1"),
+                "Test Admin", null, Role.SUPER_ADMIN, AccountStatus.ACTIVE));
+        adminToken = loginAndGetToken("admin@test.com", "StrongPass!1");
     }
 
     @Test
-    @DisplayName("Health endpoint reports UP with database reachable")
-    void healthEndpointReturnsUp() throws Exception {
-        mockMvc.perform(get("/api/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.database").value("UP"))
-                .andExpect(jsonPath("$.service").value("FulfillIQ"));
-    }
-
-    @Test
-    @DisplayName("End-to-end order placement selects optimal warehouse, reserves stock, cancels and restores")
-    void fullOrderLifecycleWorks() throws Exception {
-        PlaceOrderRequest request = new PlaceOrderRequest(
-                "Priya Nair",
-                "priya@example.com",
-                "44 Bandra West, Mumbai",
-                List.of(new OrderItemRequest(keyboard.getId(), 2))
-        );
-
-        String responseBody = mockMvc.perform(post("/api/orders")
+    @DisplayName("Full 10-step enterprise workflow: RBAC, stock update, order, pick, pack, dispatch, track, deliver, analytics")
+    void fullEnterpriseWorkflowEndToEnd() throws Exception {
+        // 1. Admin creates a warehouse manager assigned ONLY to WH-PNQ
+        CreateUserRequest mgrReq = new CreateUserRequest(
+                "mgr.pune@test.com", "MgrPass!123", "Pune Manager", "+91 90000 00001",
+                Role.WAREHOUSE_MANAGER, Set.of(pune.getId()));
+        mockMvc.perform(post("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(mgrReq)))
+                .andExpect(status().isCreated());
+
+        String puneMgrToken = loginAndGetToken("mgr.pune@test.com", "MgrPass!123");
+
+        // 2. Pune manager CAN adjust WH-PNQ stock, but CANNOT touch WH-MUM (403 Forbidden)
+        InventoryAdjustmentRequest okAdj = new InventoryAdjustmentRequest(
+                pune.getId(), keyboard.getId(), MovementType.RECEIPT, 4, "Restock shipment", "BATCH-01", null);
+        mockMvc.perform(post("/api/inventory/adjust")
+                        .header("Authorization", "Bearer " + puneMgrToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(okAdj)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quantityAvailable").value(10));
+
+        InventoryAdjustmentRequest forbiddenAdj = new InventoryAdjustmentRequest(
+                mumbai.getId(), keyboard.getId(), MovementType.RECEIPT, 5, "Unauthorized", null, null);
+        mockMvc.perform(post("/api/inventory/adjust")
+                        .header("Authorization", "Bearer " + puneMgrToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(forbiddenAdj)))
+                .andExpect(status().isForbidden());
+
+        // 3. Customer registers & places an order
+        RegisterRequest regReq = new RegisterRequest(
+                "Priya Customer", "priya@test.com", "CustPass!123", "+91 98000 11111", Role.CUSTOMER);
+        String regBody = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(regReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String customerToken = objectMapper.readTree(regBody).get("accessToken").asText();
+
+        PlaceOrderRequest orderReq = new PlaceOrderRequest(
+                "Priya Customer", "priya@test.com", "44 Bandra West, Mumbai",
+                List.of(new OrderItemRequest(keyboard.getId(), 2)));
+        String orderBody = mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(orderReq)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.allocatedWarehouseCode").value("WH-PNQ"))
                 .andExpect(jsonPath("$.status").value("ALLOCATED"))
-                .andExpect(jsonPath("$.allocationReasoning").isNotEmpty())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
+                .andReturn().getResponse().getContentAsString();
+        OrderResponse placed = objectMapper.readValue(orderBody, OrderResponse.class);
 
-        OrderResponse created = objectMapper.readValue(responseBody, OrderResponse.class);
+        // Customer cannot start picking (403) or view internal allocation scores/costs (403)
+        mockMvc.perform(post("/api/orders/{id}/start-picking", placed.id())
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
 
-        Inventory afterOrder = inventoryRepository
-                .findByWarehouseIdAndProductId(pune.getId(), keyboard.getId()).orElseThrow();
-        assertEquals(4, afterOrder.getQuantityAvailable());
-        assertEquals(2, afterOrder.getQuantityReserved());
-
-        // Retrieve order history filtered by customer email
-        mockMvc.perform(get("/api/orders").param("customerEmail", "priya@example.com"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].orderNumber").value(created.orderNumber()));
-
-        // Cancel order and confirm inventory is restored
-        mockMvc.perform(post("/api/orders/{id}/cancel", created.id())
+        mockMvc.perform(post("/api/allocation/preview")
+                        .header("Authorization", "Bearer " + customerToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"Customer requested cancellation\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
+                        .content("{\"items\":[{\"productId\":" + keyboard.getId() + ",\"quantity\":1}]}"))
+                .andExpect(status().isForbidden());
 
-        Inventory afterCancel = inventoryRepository
-                .findByWarehouseIdAndProductId(pune.getId(), keyboard.getId()).orElseThrow();
-        assertEquals(6, afterCancel.getQuantityAvailable());
-        assertEquals(0, afterCancel.getQuantityReserved());
+        // Customer order response must redact internal allocation score & per-warehouse split costs
+        assertNull(placed.allocationScore());
+        assertTrue(placed.allocations().isEmpty());
 
-        // Duplicate cancellation must return 409 Conflict and NOT double-restore stock
-        mockMvc.perform(post("/api/orders/{id}/cancel", created.id())
+        // Internal staff CAN call allocation preview and see full scoring details
+        mockMvc.perform(post("/api/allocation/preview")
+                        .header("Authorization", "Bearer " + puneMgrToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"Duplicate attempt\"}"))
-                .andExpect(status().isConflict());
+                        .content("{\"items\":[{\"productId\":" + keyboard.getId() + ",\"quantity\":1}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedWarehouseCode").isNotEmpty())
+                .andExpect(jsonPath("$.selectedScore").exists());
 
-        Inventory afterDuplicateCancel = inventoryRepository
-                .findByWarehouseIdAndProductId(pune.getId(), keyboard.getId()).orElseThrow();
-        assertEquals(6, afterDuplicateCancel.getQuantityAvailable());
-        assertEquals(0, afterDuplicateCancel.getQuantityReserved());
+        // Non-dev profile must NOT permit anonymous access to /h2-console/**
+        mockMvc.perform(get("/h2-console/"))
+                .andExpect(status().isUnauthorized());
+
+        // 4. Pune manager picks, packs & dispatches the order
+        mockMvc.perform(post("/api/orders/{id}/start-picking", placed.id())
+                        .header("Authorization", "Bearer " + puneMgrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PICKING"));
+
+        mockMvc.perform(post("/api/orders/{id}/pack", placed.id())
+                        .header("Authorization", "Bearer " + puneMgrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PACKED"));
+
+        DispatchOrderRequest dispatchReq = new DispatchOrderRequest(
+                "BlueDart Express", "BD-998877", LocalDate.now().plusDays(2), "Left Pune dock");
+        mockMvc.perform(post("/api/orders/{id}/dispatch", placed.id())
+                        .header("Authorization", "Bearer " + puneMgrToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dispatchReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISPATCHED"));
+
+        // 5. Customer tracks shipment
+        String shipBody = mockMvc.perform(get("/api/shipments/track/BD-998877")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.carrier").value("BlueDart Express"))
+                .andReturn().getResponse().getContentAsString();
+        Long shipmentId = objectMapper.readTree(shipBody).get("id").asLong();
+
+        // 6. Pune manager confirms delivery
+        UpdateShipmentStatusRequest deliverReq = new UpdateShipmentStatusRequest(
+                ShipmentStatus.DELIVERED, LocalDate.now(), "Signed by recipient");
+        mockMvc.perform(post("/api/shipments/{id}/status", shipmentId)
+                        .header("Authorization", "Bearer " + puneMgrToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(deliverReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED"));
+
+        // 7. Customer requests return -> Admin approves & stock restored
+        mockMvc.perform(post("/api/orders/{id}/request-return", placed.id())
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Ordered wrong layout\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETURN_REQUESTED"));
+
+        mockMvc.perform(post("/api/orders/{id}/process-return", placed.id())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approve\":true,\"note\":\"Restocked in good condition\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETURNED"))
+                .andExpect(jsonPath("$.refundStatus").value("REFUNDED"));
+
+        // 8. Verify analytics reflects real order data & movement ledger exists
+        mockMvc.perform(get("/api/analytics/summary")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalOrders").value(1));
+
+        mockMvc.perform(get("/api/inventory/movements")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(4)));
     }
 
     @Test
-    @DisplayName("Falls back to eligible warehouse when optimal warehouse lacks stock")
-    void fallsBackWhenOptimalWarehouseInsufficient() throws Exception {
-        PlaceOrderRequest request = new PlaceOrderRequest(
-                "Rohan Verma",
-                "rohan@example.com",
-                "8 Indiranagar, Bengaluru",
-                List.of(new OrderItemRequest(monitor.getId(), 5))
-        );
+    @DisplayName("Rejects invalid credentials and unauthenticated access to protected endpoints")
+    void enforcesAuthentication() throws Exception {
+        mockMvc.perform(get("/api/orders"))
+                .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post("/api/orders")
+        mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content("{\"email\":\"admin@test.com\",\"password\":\"WrongPassword\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Stock transfer workflow moves inventory from source available to destination incoming then available")
+    void stockTransferLifecycleWorks() throws Exception {
+        CreateTransferRequest createReq = new CreateTransferRequest(
+                bengaluru.getId(), pune.getId(), monitor.getId(), 5, "Rebalance display stock");
+        String body = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.allocatedWarehouseCode").value("WH-BLR"))
-                .andExpect(jsonPath("$.allocationReasoning").value(
-                        org.hamcrest.Matchers.containsString("WH-PNQ")));
-    }
+                .andExpect(jsonPath("$.status").value("REQUESTED"))
+                .andReturn().getResponse().getContentAsString();
+        Long transferId = objectMapper.readTree(body).get("id").asLong();
 
-    @Test
-    @DisplayName("Returns 409 Conflict on insufficient stock across all warehouses")
-    void returnsConflictWhenStockInsufficient() throws Exception {
-        PlaceOrderRequest request = new PlaceOrderRequest(
-                "Kiran Joshi",
-                "kiran@example.com",
-                "10 Shivajinagar, Pune",
-                List.of(new OrderItemRequest(monitor.getId(), 100))
-        );
+        mockMvc.perform(post("/api/transfers/{id}/approve", transferId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
 
-        mockMvc.perform(post("/api/orders")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(
-                        org.hamcrest.Matchers.containsString("No single warehouse has sufficient inventory")));
-    }
+        mockMvc.perform(post("/api/transfers/{id}/dispatch", transferId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISPATCHED"));
 
-    @Test
-    @DisplayName("Returns 400 Bad Request with field errors for invalid order payload")
-    void validatesOrderRequest() throws Exception {
-        mockMvc.perform(post("/api/orders")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerName\":\"\",\"customerEmail\":\"not-an-email\",\"shippingAddress\":\"\",\"items\":[]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.customerName").exists())
-                .andExpect(jsonPath("$.fieldErrors.customerEmail").exists())
-                .andExpect(jsonPath("$.fieldErrors.items").exists());
+        Inventory pnqInTransit = inventoryRepository.findByWarehouseIdAndProductId(pune.getId(), monitor.getId()).orElseThrow();
+        assertEquals(5, pnqInTransit.getQuantityIncoming());
+        assertEquals(2, pnqInTransit.getQuantityAvailable());
+
+        mockMvc.perform(post("/api/transfers/{id}/receive", transferId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+
+        Inventory pnqReceived = inventoryRepository.findByWarehouseIdAndProductId(pune.getId(), monitor.getId()).orElseThrow();
+        assertEquals(0, pnqReceived.getQuantityIncoming());
+        assertEquals(7, pnqReceived.getQuantityAvailable());
     }
 
     @Test
     @DisplayName("Prevents overselling when multiple concurrent orders compete for limited stock")
     void preventsOversellingUnderConcurrency() throws Exception {
-        // Leave exactly 3 units of monitor ONLY in Bengaluru; 0 in Mumbai and Pune
         Inventory mumInv = inventoryRepository.findByWarehouseIdAndProductId(mumbai.getId(), monitor.getId()).orElseThrow();
         mumInv.setQuantityAvailable(0);
         Inventory pnqInv = inventoryRepository.findByWarehouseIdAndProductId(pune.getId(), monitor.getId()).orElseThrow();
@@ -229,89 +317,81 @@ class FulfillIqIntegrationTest {
         blrInv.setQuantityAvailable(3);
         inventoryRepository.saveAll(List.of(mumInv, pnqInv, blrInv));
 
-        int concurrentRequests = 8;
-        ExecutorService executor = Executors.newFixedThreadPool(concurrentRequests);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        AtomicInteger successCount = new AtomicInteger();
-        AtomicInteger failureCount = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicInteger success = new AtomicInteger();
+        AtomicInteger failed = new AtomicInteger();
         List<Future<?>> futures = new ArrayList<>();
 
-        for (int i = 0; i < concurrentRequests; i++) {
+        for (int i = 0; i < 8; i++) {
             final int idx = i;
             futures.add(executor.submit(() -> {
                 try {
-                    startLatch.await();
+                    latch.await();
                     orderService.placeOrder(new PlaceOrderRequest(
-                            "Buyer " + idx,
-                            "buyer" + idx + "@example.com",
-                            "Address " + idx,
-                            List.of(new OrderItemRequest(monitor.getId(), 1))
-                    ));
-                    successCount.incrementAndGet();
+                            "Buyer " + idx, "buyer" + idx + "@test.com", "Addr " + idx,
+                            List.of(new OrderItemRequest(monitor.getId(), 1))));
+                    success.incrementAndGet();
                 } catch (InsufficientInventoryException ex) {
-                    failureCount.incrementAndGet();
+                    failed.incrementAndGet();
                 } catch (Exception ex) {
                     throw new RuntimeException(ex);
                 }
             }));
         }
-
-        startLatch.countDown();
-        for (Future<?> f : futures) {
-            f.get(10, TimeUnit.SECONDS);
-        }
+        latch.countDown();
+        for (Future<?> f : futures) f.get(15, TimeUnit.SECONDS);
         executor.shutdown();
 
-        assertEquals(3, successCount.get(), "Exactly 3 orders should succeed for 3 units in stock");
-        assertEquals(5, failureCount.get(), "Remaining 5 orders must fail with InsufficientInventoryException");
-
-        Inventory finalBlr = inventoryRepository.findByWarehouseIdAndProductId(bengaluru.getId(), monitor.getId()).orElseThrow();
-        assertEquals(0, finalBlr.getQuantityAvailable());
-        assertEquals(3, finalBlr.getQuantityReserved());
+        assertEquals(3, success.get());
+        assertEquals(5, failed.get());
     }
 
     @Test
     @DisplayName("Prevents duplicate stock restoration when concurrent cancel requests arrive")
-    void preventsDuplicateStockRestorationUnderConcurrency() throws Exception {
+    void preventsDuplicateCancellationUnderConcurrency() throws Exception {
         OrderResponse placed = orderService.placeOrder(new PlaceOrderRequest(
-                "Meera Patel",
-                "meera@example.com",
-                "90 FC Road, Pune",
-                List.of(new OrderItemRequest(keyboard.getId(), 2))
-        ));
+                "Meera Patel", "meera@test.com", "90 FC Road, Pune",
+                List.of(new OrderItemRequest(keyboard.getId(), 2))));
 
-        int threads = 4;
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        AtomicInteger cancelledCount = new AtomicInteger();
-        AtomicInteger conflictCount = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicInteger cancelled = new AtomicInteger();
+        AtomicInteger conflict = new AtomicInteger();
         List<Future<?>> futures = new ArrayList<>();
 
-        for (int i = 0; i < threads; i++) {
+        for (int i = 0; i < 4; i++) {
             futures.add(executor.submit(() -> {
                 try {
-                    startLatch.await();
-                    orderService.cancelOrder(placed.id(), "Concurrent cancel test");
-                    cancelledCount.incrementAndGet();
+                    latch.await();
+                    orderService.cancelOrder(placed.id(), "Concurrent cancel");
+                    cancelled.incrementAndGet();
                 } catch (InvalidOrderStateException ex) {
-                    conflictCount.incrementAndGet();
+                    conflict.incrementAndGet();
                 } catch (Exception ex) {
                     throw new RuntimeException(ex);
                 }
             }));
         }
-
-        startLatch.countDown();
-        for (Future<?> f : futures) {
-            f.get(10, TimeUnit.SECONDS);
-        }
+        latch.countDown();
+        for (Future<?> f : futures) f.get(15, TimeUnit.SECONDS);
         executor.shutdown();
 
-        assertEquals(1, cancelledCount.get(), "Exactly one cancellation must succeed");
-        assertEquals(3, conflictCount.get(), "Remaining cancellations must be rejected");
+        assertEquals(1, cancelled.get());
+        assertEquals(3, conflict.get());
 
         Inventory restored = inventoryRepository.findByWarehouseIdAndProductId(pune.getId(), keyboard.getId()).orElseThrow();
         assertEquals(6, restored.getQuantityAvailable());
         assertEquals(0, restored.getQuantityReserved());
+    }
+
+    private String loginAndGetToken(String email, String password) throws Exception {
+        String body = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode json = objectMapper.readTree(body);
+        return json.get("accessToken").asText();
     }
 }

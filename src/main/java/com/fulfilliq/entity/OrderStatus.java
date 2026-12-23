@@ -2,7 +2,13 @@ package com.fulfilliq.entity;
 
 public enum OrderStatus {
     ALLOCATED,
-    SHIPPED,
+    RESERVED,
+    PICKING,
+    PACKED,
+    DISPATCHED,
+    IN_TRANSIT,
     DELIVERED,
-    CANCELLED
+    CANCELLED,
+    RETURN_REQUESTED,
+    RETURNED
 }

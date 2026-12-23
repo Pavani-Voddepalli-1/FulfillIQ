@@ -1,6 +1,8 @@
 package com.fulfilliq.dto;
 
+import com.fulfilliq.entity.WarehouseStatus;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,6 +38,23 @@ public record WarehouseRequest(
         @DecimalMin(value = "0.0", message = "Fulfilment cost must be zero or positive")
         BigDecimal fulfilmentCost,
 
-        Boolean active
+        Boolean active,
+
+        @Size(max = 300) String address,
+        BigDecimal latitude,
+        BigDecimal longitude,
+        @Min(value = 1, message = "Capacity must be at least 1 unit") Integer capacityUnits,
+        WarehouseStatus status,
+        @Size(max = 120) String operatingHours,
+        @Size(max = 300) String serviceAreas,
+        @DecimalMin(value = "0.5") BigDecimal avgFulfilmentHours,
+        @Size(max = 500) String imageUrl,
+        @Size(max = 1500) String galleryUrls
 ) {
+    /** Backwards-compatible constructor for existing callers/tests. */
+    public WarehouseRequest(String code, String name, String city, String state, String country,
+                            BigDecimal distanceKm, BigDecimal fulfilmentCost, Boolean active) {
+        this(code, name, city, state, country, distanceKm, fulfilmentCost, active,
+                null, null, null, null, null, null, null, null, null, null);
+    }
 }

@@ -12,19 +12,29 @@ public record ProductResponse(
         String description,
         BigDecimal unitPrice,
         boolean active,
+        String category,
+        String imageUrl,
+        int reorderPoint,
+        int safetyStock,
+        int leadTimeDays,
         Instant createdAt,
         Instant updatedAt
 ) {
-    public static ProductResponse from(Product product) {
+    public static ProductResponse from(Product p) {
         return new ProductResponse(
-                product.getId(),
-                product.getSku(),
-                product.getName(),
-                product.getDescription(),
-                product.getUnitPrice(),
-                product.isActive(),
-                product.getCreatedAt(),
-                product.getUpdatedAt()
+                p.getId(),
+                p.getSku(),
+                p.getName(),
+                p.getDescription(),
+                p.getUnitPrice(),
+                p.isActive(),
+                p.getCategory(),
+                p.getImageUrl(),
+                p.getReorderPoint(),
+                p.getSafetyStock(),
+                p.getLeadTimeDays(),
+                p.getCreatedAt(),
+                p.getUpdatedAt()
         );
     }
 }

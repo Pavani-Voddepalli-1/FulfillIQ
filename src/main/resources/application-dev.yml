@@ -1,6 +1,4 @@
 # Local development profile using PostgreSQL-compatible in-memory H2
-# No external database required to run locally or experiment.
-# To run against Neon/local PostgreSQL, set SPRING_PROFILES_ACTIVE=prod and DB_* env vars.
 spring:
   datasource:
     url: jdbc:h2:mem:fulfilliq;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
@@ -13,5 +11,15 @@ spring:
       path: /h2-console
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     show-sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+
+fulfilliq:
+  security:
+    expose-reset-token-in-response: true
+  seed:
+    enabled: true
+    demo-users-enabled: true

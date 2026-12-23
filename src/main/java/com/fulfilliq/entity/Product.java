@@ -29,6 +29,21 @@ public class Product {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(nullable = false, length = 80)
+    private String category = "General";
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
+    @Column(name = "reorder_point", nullable = false)
+    private int reorderPoint = 10;
+
+    @Column(name = "safety_stock", nullable = false)
+    private int safetyStock = 5;
+
+    @Column(name = "lead_time_days", nullable = false)
+    private int leadTimeDays = 5;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -105,6 +120,17 @@ public class Product {
     public void setActive(boolean active) {
         this.active = active;
     }
+
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+    public String getImageUrl() { return imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public int getReorderPoint() { return reorderPoint; }
+    public void setReorderPoint(int reorderPoint) { this.reorderPoint = reorderPoint; }
+    public int getSafetyStock() { return safetyStock; }
+    public void setSafetyStock(int safetyStock) { this.safetyStock = safetyStock; }
+    public int getLeadTimeDays() { return leadTimeDays; }
+    public void setLeadTimeDays(int leadTimeDays) { this.leadTimeDays = leadTimeDays; }
 
     public Instant getCreatedAt() {
         return createdAt;

@@ -2,6 +2,7 @@ package com.fulfilliq.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(
@@ -33,6 +34,18 @@ public class Inventory {
 
     @Column(name = "quantity_reserved", nullable = false)
     private int quantityReserved;
+
+    @Column(name = "quantity_damaged", nullable = false)
+    private int quantityDamaged = 0;
+
+    @Column(name = "quantity_incoming", nullable = false)
+    private int quantityIncoming = 0;
+
+    @Column(name = "batch_number", length = 64)
+    private String batchNumber;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 
     @Version
     private Long version;
@@ -95,6 +108,15 @@ public class Inventory {
     public void setQuantityReserved(int quantityReserved) {
         this.quantityReserved = quantityReserved;
     }
+
+    public int getQuantityDamaged() { return quantityDamaged; }
+    public void setQuantityDamaged(int quantityDamaged) { this.quantityDamaged = quantityDamaged; }
+    public int getQuantityIncoming() { return quantityIncoming; }
+    public void setQuantityIncoming(int quantityIncoming) { this.quantityIncoming = quantityIncoming; }
+    public String getBatchNumber() { return batchNumber; }
+    public void setBatchNumber(String batchNumber) { this.batchNumber = batchNumber; }
+    public LocalDate getExpiryDate() { return expiryDate; }
+    public void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }
 
     public Long getVersion() {
         return version;

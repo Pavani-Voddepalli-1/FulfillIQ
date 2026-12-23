@@ -36,6 +36,9 @@ public class OrderItem {
     @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineTotal;
 
+    @Column(name = "allocated_warehouse_id")
+    private Long allocatedWarehouseId;
+
     public OrderItem() {
     }
 
@@ -91,4 +94,7 @@ public class OrderItem {
     public BigDecimal getLineTotal() {
         return lineTotal;
     }
+
+    public Long getAllocatedWarehouseId() { return allocatedWarehouseId; }
+    public void setAllocatedWarehouseId(Long allocatedWarehouseId) { this.allocatedWarehouseId = allocatedWarehouseId; }
 }

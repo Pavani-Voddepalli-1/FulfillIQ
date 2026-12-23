@@ -6,9 +6,10 @@ import com.fulfilliq.entity.Warehouse;
 import com.fulfilliq.exception.DuplicateResourceException;
 import com.fulfilliq.exception.ResourceNotFoundException;
 import com.fulfilliq.repository.WarehouseRepository;
+import com.fulfilliq.security.AccessGuard;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -22,18 +23,23 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class WarehouseServiceTest {
 
-    @Mock
-    private WarehouseRepository warehouseRepository;
+    @Mock private WarehouseRepository warehouseRepository;
+    @Mock private AuditService auditService;
+    @Mock private AccessGuard accessGuard;
+    @Mock private UserManagementService userManagementService;
 
-    @InjectMocks
     private WarehouseService warehouseService;
+
+    @BeforeEach
+    void setUp() {
+        warehouseService = new WarehouseService(warehouseRepository, auditService, accessGuard, userManagementService);
+    }
 
     @Test
     void createsWarehouseWithUppercaseCode() {
         WarehouseRequest request = new WarehouseRequest(
                 "wh-del", "Delhi North Hub", "New Delhi", "Delhi", "India",
-                new BigDecimal("210.00"), new BigDecimal("48.00"), true
-        );
+                new BigDecimal("210.00"), new BigDecimal("48.00"), true);
         when(warehouseRepository.existsByCodeIgnoreCase("WH-DEL")).thenReturn(false);
         when(warehouseRepository.save(any(Warehouse.class))).thenAnswer(inv -> {
             Warehouse w = inv.getArgument(0);
@@ -42,7 +48,6 @@ class WarehouseServiceTest {
         });
 
         WarehouseResponse response = warehouseService.createWarehouse(request);
-
         assertEquals(5L, response.id());
         assertEquals("WH-DEL", response.code());
         assertTrue(response.active());
@@ -52,10 +57,8 @@ class WarehouseServiceTest {
     void rejectsDuplicateWarehouseCode() {
         WarehouseRequest request = new WarehouseRequest(
                 "WH-MUM", "Duplicate Hub", "Mumbai", "Maharashtra", "India",
-                new BigDecimal("10.00"), new BigDecimal("50.00"), true
-        );
+                new BigDecimal("10.00"), new BigDecimal("50.00"), true);
         when(warehouseRepository.existsByCodeIgnoreCase("WH-MUM")).thenReturn(true);
-
         assertThrows(DuplicateResourceException.class, () -> warehouseService.createWarehouse(request));
     }
 

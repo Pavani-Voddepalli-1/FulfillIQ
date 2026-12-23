@@ -15,9 +15,11 @@ import java.util.List;
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final AuditService auditService;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository, AuditService auditService) {
         this.productRepository = productRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -34,8 +36,12 @@ public class ProductService {
                 request.unitPrice(),
                 request.active() == null || request.active()
         );
+        applyExtendedFields(product, request);
 
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        auditService.record("PRODUCT_CREATED", "PRODUCT", saved.getId(),
+                "Created product " + saved.getSku() + " (" + saved.getName() + ").");
+        return ProductResponse.from(saved);
     }
 
     @Transactional
@@ -55,8 +61,12 @@ public class ProductService {
         if (request.active() != null) {
             product.setActive(request.active());
         }
+        applyExtendedFields(product, request);
 
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        auditService.record("PRODUCT_UPDATED", "PRODUCT", saved.getId(),
+                "Updated product " + saved.getSku() + ".");
+        return ProductResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -75,5 +85,23 @@ public class ProductService {
     public Product findEntityById(Long id) {
         return productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
+    }
+
+    private void applyExtendedFields(Product product, ProductRequest request) {
+        if (request.category() != null && !request.category().isBlank()) {
+            product.setCategory(request.category().trim());
+        }
+        if (request.imageUrl() != null) {
+            product.setImageUrl(request.imageUrl().trim());
+        }
+        if (request.reorderPoint() != null) {
+            product.setReorderPoint(request.reorderPoint());
+        }
+        if (request.safetyStock() != null) {
+            product.setSafetyStock(request.safetyStock());
+        }
+        if (request.leadTimeDays() != null) {
+            product.setLeadTimeDays(request.leadTimeDays());
+        }
     }
 }
