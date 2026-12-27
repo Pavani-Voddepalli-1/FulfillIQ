@@ -3,6 +3,8 @@ package com.fulfilliq.service;
 import com.fulfilliq.dto.EnterpriseDtos.*;
 import com.fulfilliq.entity.*;
 import com.fulfilliq.repository.*;
+import com.fulfilliq.security.AccessGuard;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,29 +22,46 @@ public class AnalyticsService {
     private final OrderRepository orderRepository;
     private final ShipmentRepository shipmentRepository;
     private final StockTransferRepository transferRepository;
+    private final AccessGuard accessGuard;
 
     public AnalyticsService(WarehouseRepository warehouseRepository,
                             ProductRepository productRepository,
                             InventoryRepository inventoryRepository,
                             OrderRepository orderRepository,
                             ShipmentRepository shipmentRepository,
-                            StockTransferRepository transferRepository) {
+                            StockTransferRepository transferRepository,
+                            AccessGuard accessGuard) {
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
         this.inventoryRepository = inventoryRepository;
         this.orderRepository = orderRepository;
         this.shipmentRepository = shipmentRepository;
         this.transferRepository = transferRepository;
+        this.accessGuard = accessGuard;
     }
 
     @Transactional(readOnly = true)
     public AnalyticsSummaryDto buildSummary() {
-        List<Warehouse> warehouses = warehouseRepository.findAll();
+        Set<Long> scopedIds = accessGuard.scopedWarehouseIdsOrNull();
+
+        List<Warehouse> warehouses = warehouseRepository.findAll().stream()
+                .filter(w -> scopedIds == null || scopedIds.contains(w.getId()))
+                .toList();
         List<Product> products = productRepository.findAll();
-        List<Inventory> inventories = inventoryRepository.findAll();
-        List<Order> orders = orderRepository.findAllByOrderByCreatedAtDesc();
-        List<Shipment> shipments = shipmentRepository.findAllByOrderByDispatchedAtDesc();
-        List<StockTransfer> transfers = transferRepository.findAllByOrderByCreatedAtDesc();
+        List<Inventory> inventories = inventoryRepository.findAll().stream()
+                .filter(i -> scopedIds == null || scopedIds.contains(i.getWarehouse().getId()))
+                .toList();
+        List<Order> orders = orderRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(o -> scopedIds == null || scopedIds.contains(o.getAllocatedWarehouse().getId()))
+                .toList();
+        List<Shipment> shipments = shipmentRepository.findAllByOrderByDispatchedAtDesc().stream()
+                .filter(s -> scopedIds == null || scopedIds.contains(s.getWarehouse().getId()))
+                .toList();
+        List<StockTransfer> transfers = transferRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(t -> scopedIds == null
+                        || scopedIds.contains(t.getSourceWarehouse().getId())
+                        || scopedIds.contains(t.getDestinationWarehouse().getId()))
+                .toList();
 
         long totalOrders = orders.size();
         long fulfilledOrders = orders.stream()
@@ -158,6 +177,9 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public String exportOrdersCsv() {
+        if (!accessGuard.hasGlobalWarehouseAccess(accessGuard.requireUser())) {
+            throw new AccessDeniedException("Only Admin, Operations Manager, or Business Analyst can export all orders.");
+        }
         List<Order> orders = orderRepository.findAllByOrderByCreatedAtDesc();
         StringBuilder sb = new StringBuilder();
         sb.append("Order Number,Customer Name,Customer Email,Warehouse,Split Fulfilment,Status,Items Total,Fulfilment Cost,Total Amount,Created At\n");

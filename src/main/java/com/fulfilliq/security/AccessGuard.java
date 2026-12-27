@@ -32,16 +32,20 @@ public class AccessGuard {
     public boolean hasGlobalWarehouseAccess(UserPrincipal user) {
         return user.getRole() == Role.SUPER_ADMIN
                 || user.getRole() == Role.OPERATIONS_MANAGER
-                || user.getRole() == Role.INVENTORY_MANAGER
                 || user.getRole() == Role.ANALYST;
     }
 
     public boolean isWarehouseScopedRole(Role role) {
-        return role == Role.WAREHOUSE_MANAGER || role == Role.FULFILMENT_OPERATOR;
+        return role == Role.WAREHOUSE_MANAGER
+                || role == Role.INVENTORY_MANAGER
+                || role == Role.FULFILMENT_OPERATOR;
     }
 
     public void requireWarehouseAccess(Long warehouseId) {
         UserPrincipal user = requireUser();
+        if (warehouseId == null) {
+            throw new AccessDeniedException("Warehouse identifier is required for authorization.");
+        }
         if (hasGlobalWarehouseAccess(user)) {
             return;
         }
@@ -49,6 +53,21 @@ public class AccessGuard {
             return;
         }
         throw new AccessDeniedException("You are not authorized to access or modify this warehouse.");
+    }
+
+    public void requireAnyWarehouseAccess(Long warehouseIdA, Long warehouseIdB) {
+        UserPrincipal user = requireUser();
+        if (hasGlobalWarehouseAccess(user)) {
+            return;
+        }
+        if (isWarehouseScopedRole(user.getRole())) {
+            Set<Long> assigned = user.getAssignedWarehouseIds();
+            if ((warehouseIdA != null && assigned.contains(warehouseIdA))
+                    || (warehouseIdB != null && assigned.contains(warehouseIdB))) {
+                return;
+            }
+        }
+        throw new AccessDeniedException("You are not authorized to access or initiate operations for these warehouses.");
     }
 
     public Set<Long> scopedWarehouseIdsOrNull() {

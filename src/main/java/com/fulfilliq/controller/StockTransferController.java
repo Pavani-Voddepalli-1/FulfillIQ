@@ -1,8 +1,10 @@
 package com.fulfilliq.controller;
 
+import com.fulfilliq.dto.AuthDtos.AssignedWarehouseDto;
 import com.fulfilliq.dto.EnterpriseDtos.CreateTransferRequest;
 import com.fulfilliq.dto.EnterpriseDtos.TransferResponse;
 import com.fulfilliq.entity.TransferStatus;
+import com.fulfilliq.repository.WarehouseRepository;
 import com.fulfilliq.service.StockTransferService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -18,9 +20,19 @@ import java.util.Map;
 public class StockTransferController {
 
     private final StockTransferService transferService;
+    private final WarehouseRepository warehouseRepository;
 
-    public StockTransferController(StockTransferService transferService) {
+    public StockTransferController(StockTransferService transferService, WarehouseRepository warehouseRepository) {
         this.transferService = transferService;
+        this.warehouseRepository = warehouseRepository;
+    }
+
+    @GetMapping("/hub-options")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','OPERATIONS_MANAGER','WAREHOUSE_MANAGER','INVENTORY_MANAGER')")
+    public ResponseEntity<List<AssignedWarehouseDto>> hubOptions() {
+        return ResponseEntity.ok(warehouseRepository.findByActiveTrueOrderByCodeAsc().stream()
+                .map(AssignedWarehouseDto::from)
+                .toList());
     }
 
     @GetMapping

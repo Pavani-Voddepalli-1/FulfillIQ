@@ -17,13 +17,13 @@ const REGISTER_ROLES = [
   { value: 'ANALYST', label: 'Business Analyst (Requires Approval)' },
 ];
 
-export default function LoginPage() {
+export default function LoginPage({ initialMode = 'login' }) {
   const { login, googleLogin, register } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const googleBtnRef = useRef(null);
 
-  const [mode, setMode] = useState('login'); // login | register | forgot
+  const [mode, setMode] = useState(initialMode); // login | register | forgot
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -284,30 +284,22 @@ export default function LoginPage() {
                 {!submitting && <ArrowRight className="h-4 w-4" />}
               </button>
 
-              <div className="relative py-2 flex items-center">
-                <div className="flex-1 border-t border-sand" />
-                <span className="px-3 text-[11px] uppercase tracking-[0.08em] text-ink-muted">or</span>
-                <div className="flex-1 border-t border-sand" />
-              </div>
-
-              {googleConfig.enabled ? (
-                <div className="space-y-2">
-                  <div ref={googleBtnRef} className="flex justify-center min-h-[40px]" />
-                  {!googleReady && (
-                    <p className="text-center text-xs text-ink-muted">
-                      Loading Google Sign-In…
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="btn-secondary w-full py-2 text-sm opacity-75 cursor-not-allowed"
-                  title="Google sign-in requires OAuth client ID configuration"
-                >
-                  Continue with Google — awaiting configuration
-                </button>
+              {googleConfig.enabled && (
+                <>
+                  <div className="relative py-2 flex items-center">
+                    <div className="flex-1 border-t border-sand" />
+                    <span className="px-3 text-[11px] uppercase tracking-[0.08em] text-ink-muted">or</span>
+                    <div className="flex-1 border-t border-sand" />
+                  </div>
+                  <div className="space-y-2">
+                    <div ref={googleBtnRef} className="flex justify-center min-h-[40px]" />
+                    {!googleReady && (
+                      <p className="text-center text-xs text-ink-muted">
+                        Loading Google Sign-In…
+                      </p>
+                    )}
+                  </div>
+                </>
               )}
             </form>
           )}
@@ -425,23 +417,23 @@ export default function LoginPage() {
             </form>
           )}
 
-          <div className="border-t border-sand pt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
-            {mode === 'login' ? (
-              <>
-                <span>Need an account?</span>
-                <button type="button" onClick={() => { setMode('register'); setError(''); setInfoMsg(''); }} className="font-semibold text-steel hover:underline">
-                  Register for access
-                </button>
-              </>
-            ) : (
-              <>
-                <span>Already have an account?</span>
-                <button type="button" onClick={() => { setMode('login'); setError(''); setInfoMsg(''); }} className="font-semibold text-steel hover:underline">
-                  Return to sign in
-                </button>
-              </>
-            )}
-          </div>
+          {mode !== 'login' && (
+            <div className="border-t border-sand pt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
+              <span>Already have an account?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setInfoMsg('');
+                  navigate('/login', { replace: true });
+                }}
+                className="font-semibold text-steel hover:underline"
+              >
+                Return to sign in
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -403,6 +403,7 @@ public class OrderService {
     @Transactional
     public OrderResponse processReturn(Long orderId, boolean approve, String note) {
         Order order = lockOrder(orderId);
+        accessGuard.requireOrderReadAccess(order);
         if (order.getStatus() != OrderStatus.RETURN_REQUESTED) {
             throw new InvalidOrderStateException("Order is not awaiting return review.");
         }

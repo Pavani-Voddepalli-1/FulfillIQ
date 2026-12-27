@@ -73,6 +73,7 @@ public class StockTransferService {
         if (request.sourceWarehouseId().equals(request.destinationWarehouseId())) {
             throw new IllegalArgumentException("Source and destination warehouses must be different.");
         }
+        accessGuard.requireAnyWarehouseAccess(request.sourceWarehouseId(), request.destinationWarehouseId());
         Warehouse source = warehouseService.findEntityById(request.sourceWarehouseId());
         Warehouse dest = warehouseService.findEntityById(request.destinationWarehouseId());
         Product product = productService.findEntityById(request.productId());
@@ -112,11 +113,14 @@ public class StockTransferService {
 
     @Transactional
     public TransferResponse approve(Long id) {
+        UserPrincipal actor = accessGuard.requireUser();
+        if (actor.getRole() != Role.SUPER_ADMIN && actor.getRole() != Role.OPERATIONS_MANAGER) {
+            throw new org.springframework.security.access.AccessDeniedException("Only Admin or Operations Manager can approve stock transfers.");
+        }
         StockTransfer transfer = lockTransfer(id);
         if (transfer.getStatus() != TransferStatus.REQUESTED) {
             throw new InvalidOrderStateException("Only REQUESTED transfers can be approved.");
         }
-        UserPrincipal actor = accessGuard.requireUser();
         transfer.setStatus(TransferStatus.APPROVED);
         transfer.setApprovedByEmail(actor.getEmail());
         StockTransfer saved = transferRepository.save(transfer);
@@ -133,11 +137,14 @@ public class StockTransferService {
 
     @Transactional
     public TransferResponse reject(Long id, String reason) {
+        UserPrincipal actor = accessGuard.requireUser();
+        if (actor.getRole() != Role.SUPER_ADMIN && actor.getRole() != Role.OPERATIONS_MANAGER) {
+            throw new org.springframework.security.access.AccessDeniedException("Only Admin or Operations Manager can reject stock transfers.");
+        }
         StockTransfer transfer = lockTransfer(id);
         if (transfer.getStatus() != TransferStatus.REQUESTED) {
             throw new InvalidOrderStateException("Only REQUESTED transfers can be rejected.");
         }
-        UserPrincipal actor = accessGuard.requireUser();
         transfer.setStatus(TransferStatus.REJECTED);
         transfer.setApprovedByEmail(actor.getEmail());
         if (reason != null && !reason.isBlank()) {

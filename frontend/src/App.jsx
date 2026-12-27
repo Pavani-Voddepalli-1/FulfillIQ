@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { ShieldAlert } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { getDefaultRouteForRole } from './utils/formatters';
 import AppShell from './components/AppShell';
@@ -29,7 +30,27 @@ function ProtectedRoute({ children, roles }) {
     return <Navigate to="/login" replace />;
   }
   if (roles && !roles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    return (
+      <AppShell>
+        <div className="max-w-lg mx-auto my-12 paper-panel border-l-4 border-l-burgundy p-8 space-y-4">
+          <div className="flex items-center gap-3 text-burgundy">
+            <ShieldAlert className="h-6 w-6 shrink-0" />
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.12em] font-semibold">Authorization Required · 403</p>
+              <h1 className="text-2xl font-bold text-ink">Access Denied</h1>
+            </div>
+          </div>
+          <p className="text-sm text-ink-secondary leading-relaxed">
+            Your current role does not have permission to view this section or perform operations outside your assigned scope.
+          </p>
+          <div className="pt-2">
+            <Link to={getDefaultRouteForRole(user.role)} className="btn-primary text-sm">
+              Return to Authorized Workspace
+            </Link>
+          </div>
+        </div>
+      </AppShell>
+    );
   }
   return <AppShell>{children}</AppShell>;
 }
@@ -39,7 +60,8 @@ export default function App() {
   const homeRoute = getDefaultRouteForRole(user?.role);
   return (
     <Routes>
-      <Route path="/login" element={isAuthenticated ? <Navigate to={homeRoute} replace /> : <LoginPage />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to={homeRoute} replace /> : <LoginPage initialMode="login" />} />
+      <Route path="/register" element={isAuthenticated ? <Navigate to={homeRoute} replace /> : <LoginPage initialMode="register" />} />
       <Route path="/" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
       <Route
         path="/shop"

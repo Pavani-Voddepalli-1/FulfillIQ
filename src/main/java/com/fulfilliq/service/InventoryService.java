@@ -9,6 +9,7 @@ import com.fulfilliq.exception.InsufficientInventoryException;
 import com.fulfilliq.exception.ResourceNotFoundException;
 import com.fulfilliq.repository.InventoryMovementRepository;
 import com.fulfilliq.repository.InventoryRepository;
+import com.fulfilliq.repository.UserRepository;
 import com.fulfilliq.security.AccessGuard;
 import com.fulfilliq.security.UserPrincipal;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ public class InventoryService {
     private final AccessGuard accessGuard;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final UserRepository userRepository;
 
     public InventoryService(InventoryRepository inventoryRepository,
                             InventoryMovementRepository movementRepository,
@@ -34,7 +36,8 @@ public class InventoryService {
                             ProductService productService,
                             AccessGuard accessGuard,
                             AuditService auditService,
-                            NotificationService notificationService) {
+                            NotificationService notificationService,
+                            UserRepository userRepository) {
         this.inventoryRepository = inventoryRepository;
         this.movementRepository = movementRepository;
         this.warehouseService = warehouseService;
@@ -42,6 +45,7 @@ public class InventoryService {
         this.accessGuard = accessGuard;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -203,8 +207,12 @@ public class InventoryService {
             String msg = inventory.getWarehouse().getCode() + " has " + inventory.getQuantityAvailable()
                     + " available unit(s) of " + inventory.getProduct().getName()
                     + " (safety threshold: " + threshold + ").";
-            notificationService.notifyRole(Role.INVENTORY_MANAGER, NotificationType.LOW_STOCK,
-                    title, msg, "INVENTORY", inventory.getId());
+            Long targetWhId = inventory.getWarehouse().getId();
+            userRepository.findByRoleOrderByFullNameAsc(Role.INVENTORY_MANAGER).stream()
+                    .filter(u -> u.getStatus() == AccountStatus.ACTIVE
+                            && u.getAssignedWarehouses().stream().anyMatch(w -> w.getId().equals(targetWhId)))
+                    .forEach(u -> notificationService.notifyUser(u.getId(), NotificationType.LOW_STOCK,
+                            title, msg, "INVENTORY", inventory.getId()));
             notificationService.notifyRole(Role.OPERATIONS_MANAGER, NotificationType.LOW_STOCK,
                     title, msg, "INVENTORY", inventory.getId());
         }

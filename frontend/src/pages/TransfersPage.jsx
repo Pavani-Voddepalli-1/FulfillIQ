@@ -18,6 +18,7 @@ export default function TransfersPage() {
 
   const [transfers, setTransfers] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
+  const [hubOptions, setHubOptions] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -36,13 +37,15 @@ export default function TransfersPage() {
     setLoading(true);
     setError('');
     try {
-      const [trRes, whRes, prodRes] = await Promise.all([
+      const [trRes, whRes, hubRes, prodRes] = await Promise.all([
         fulfillIqApi.getTransfers(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
         fulfillIqApi.getWarehouses(),
+        fulfillIqApi.getTransferHubOptions().catch(() => []),
         fulfillIqApi.getProducts(),
       ]);
       setTransfers(trRes || []);
       setWarehouses(whRes || []);
+      setHubOptions(hubRes && hubRes.length > 0 ? hubRes : whRes || []);
       setProducts(prodRes || []);
     } catch (err) {
       setError(extractApiError(err).message);
@@ -56,9 +59,11 @@ export default function TransfersPage() {
   }, [loadData]);
 
   const openModal = () => {
+    const defaultSrc = warehouses[0] ? String(warehouses[0].id) : '';
+    const altDst = hubOptions.find((h) => String(h.id) !== defaultSrc) || hubOptions[0];
     setForm({
-      sourceWarehouseId: warehouses[0] ? String(warehouses[0].id) : '',
-      destinationWarehouseId: warehouses[1] ? String(warehouses[1].id) : '',
+      sourceWarehouseId: defaultSrc,
+      destinationWarehouseId: altDst ? String(altDst.id) : '',
       productId: products[0] ? String(products[0].id) : '',
       quantity: 5,
       reason: 'Regional inventory rebalancing',
@@ -239,13 +244,13 @@ export default function TransfersPage() {
             <div>
               <label className="field-label" htmlFor="tr-src">Source Hub</label>
               <select id="tr-src" value={form.sourceWarehouseId} onChange={(e) => setForm({ ...form, sourceWarehouseId: e.target.value })} className="field-input" required>
-                {warehouses.map((w) => <option key={w.id} value={String(w.id)}>{w.code} — {w.city}</option>)}
+                {hubOptions.map((w) => <option key={w.id} value={String(w.id)}>{w.code} — {w.city}</option>)}
               </select>
             </div>
             <div>
               <label className="field-label" htmlFor="tr-dst">Destination Hub</label>
               <select id="tr-dst" value={form.destinationWarehouseId} onChange={(e) => setForm({ ...form, destinationWarehouseId: e.target.value })} className="field-input" required>
-                {warehouses.map((w) => <option key={w.id} value={String(w.id)}>{w.code} — {w.city}</option>)}
+                {hubOptions.map((w) => <option key={w.id} value={String(w.id)}>{w.code} — {w.city}</option>)}
               </select>
             </div>
           </div>

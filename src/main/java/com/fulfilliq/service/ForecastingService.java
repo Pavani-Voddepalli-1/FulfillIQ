@@ -5,6 +5,7 @@ import com.fulfilliq.entity.*;
 import com.fulfilliq.repository.InventoryRepository;
 import com.fulfilliq.repository.OrderRepository;
 import com.fulfilliq.repository.ProductRepository;
+import com.fulfilliq.security.AccessGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,21 +27,28 @@ public class ForecastingService {
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
     private final OrderRepository orderRepository;
+    private final AccessGuard accessGuard;
 
     public ForecastingService(ProductRepository productRepository,
                               InventoryRepository inventoryRepository,
-                              OrderRepository orderRepository) {
+                              OrderRepository orderRepository,
+                              AccessGuard accessGuard) {
         this.productRepository = productRepository;
         this.inventoryRepository = inventoryRepository;
         this.orderRepository = orderRepository;
+        this.accessGuard = accessGuard;
     }
 
     @Transactional(readOnly = true)
     public List<ForecastItemDto> generateForecasts() {
+        Set<Long> scopedIds = accessGuard.scopedWarehouseIdsOrNull();
         List<Product> products = productRepository.findAll();
-        List<Inventory> inventories = inventoryRepository.findAll();
+        List<Inventory> inventories = inventoryRepository.findAll().stream()
+                .filter(i -> scopedIds == null || scopedIds.contains(i.getWarehouse().getId()))
+                .toList();
         List<Order> nonCancelledOrders = orderRepository.findAllByOrderByCreatedAtDesc().stream()
                 .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
+                .filter(o -> scopedIds == null || scopedIds.contains(o.getAllocatedWarehouse().getId()))
                 .toList();
 
         Map<Long, Integer> availMap = new HashMap<>();

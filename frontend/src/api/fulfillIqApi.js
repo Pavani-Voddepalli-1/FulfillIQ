@@ -64,6 +64,7 @@ export const fulfillIqApi = {
 
   // Transfers
   getTransfers: async (params = {}) => (await apiClient.get('/transfers', { params })).data,
+  getTransferHubOptions: async () => (await apiClient.get('/transfers/hub-options')).data,
   createTransfer: async (payload) => (await apiClient.post('/transfers', payload)).data,
   approveTransfer: async (id) => (await apiClient.post(`/transfers/${id}/approve`)).data,
   rejectTransfer: async (id, reason) => (await apiClient.post(`/transfers/${id}/reject`, { reason })).data,
