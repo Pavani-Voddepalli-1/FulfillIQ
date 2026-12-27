@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Mail, User, Phone, ArrowRight, ShieldCheck } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import PasswordInput from '../components/PasswordInput';
@@ -41,6 +41,12 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [infoMsg, setInfoMsg] = useState('');
   const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: '' });
   const [googleReady, setGoogleReady] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setInfoMsg('');
+  }, [initialMode]);
 
   useEffect(() => {
     fulfillIqApi
@@ -417,23 +423,31 @@ export default function LoginPage({ initialMode = 'login' }) {
             </form>
           )}
 
-          {mode !== 'login' && (
-            <div className="border-t border-sand pt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
-              <span>Already have an account?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setInfoMsg('');
-                  navigate('/login', { replace: true });
-                }}
-                className="font-semibold text-steel hover:underline"
-              >
-                Return to sign in
-              </button>
-            </div>
-          )}
+          <div className="border-t border-sand pt-5 flex flex-wrap items-center justify-center gap-1.5 text-sm text-ink-secondary">
+            {mode === 'login' ? (
+              <>
+                <span>Don&apos;t have an account?</span>
+                <Link to="/register" className="font-semibold text-steel hover:underline">
+                  Create an account
+                </Link>
+              </>
+            ) : (
+              <>
+                <span>Already have an account?</span>
+                <Link
+                  to="/login"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="font-semibold text-steel hover:underline"
+                >
+                  Return to sign in
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
