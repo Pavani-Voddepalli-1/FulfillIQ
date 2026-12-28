@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Plus,
@@ -54,8 +54,22 @@ export default function CreateOrderPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const [createdOrder, setCreatedOrder] = useState(null);
+  const initializedItemsRef = useRef(false);
+  const prefillItemsRef = useRef(prefillItems);
+  const cartItemsRef = useRef(cartItems);
 
-  const loadCatalog = useCallback(async () => {
+  useEffect(() => {
+    cartItemsRef.current = cartItems;
+  }, [cartItems]);
+
+  useEffect(() => {
+    if (isCustomer && user) {
+      setCustomerName((prev) => prev || user.fullName || '');
+      setCustomerEmail((prev) => prev || user.email || '');
+    }
+  }, [isCustomer, user]);
+
+  const loadCatalog = useCallback(async (seedItems = false) => {
     setLoading(true);
     setLoadError('');
     try {
@@ -65,22 +79,27 @@ export default function CreateOrderPage() {
       setProducts(activeProds);
       setInventory(invRes || []);
 
-      if (prefillItems && prefillItems.length > 0) {
-        setItems(prefillItems);
-      } else if (cartItems && cartItems.length > 0) {
-        setItems(cartItems.map((c) => ({ productId: String(c.productId), quantity: c.quantity })));
-      } else if (activeProds.length > 0) {
-        setItems([{ productId: String(activeProds[0].id), quantity: 1 }]);
+      if (seedItems || !initializedItemsRef.current) {
+        const prefill = prefillItemsRef.current;
+        const cart = cartItemsRef.current;
+        if (prefill && prefill.length > 0) {
+          setItems(prefill);
+        } else if (cart && cart.length > 0) {
+          setItems(cart.map((c) => ({ productId: String(c.productId), quantity: c.quantity })));
+        } else if (activeProds.length > 0) {
+          setItems([{ productId: String(activeProds[0].id), quantity: 1 }]);
+        }
+        initializedItemsRef.current = true;
       }
     } catch (err) {
       setLoadError(extractApiError(err).message);
     } finally {
       setLoading(false);
     }
-  }, [prefillItems, isCustomer, cartItems]);
+  }, [isCustomer]);
 
   useEffect(() => {
-    loadCatalog();
+    loadCatalog(false);
   }, [loadCatalog]);
 
   const productMap = useMemo(() => {
@@ -145,23 +164,48 @@ export default function CreateOrderPage() {
 
   const validate = () => {
     const errs = {};
-    if (!customerName.trim()) errs.customerName = 'Customer name is required.';
+    let firstFieldId = null;
+    if (!customerName.trim()) {
+      errs.customerName = 'Customer name is required.';
+      firstFieldId = firstFieldId || 'ord-name';
+    }
     if (!customerEmail.trim()) {
       errs.customerEmail = 'Customer email is required.';
+      firstFieldId = firstFieldId || 'ord-email';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
       errs.customerEmail = 'Enter a valid email address.';
+      firstFieldId = firstFieldId || 'ord-email';
     }
-    if (!shippingAddress.trim()) errs.shippingAddress = 'Shipping address is required.';
+    if (!shippingAddress.trim()) {
+      errs.shippingAddress = 'Shipping address is required.';
+      firstFieldId = firstFieldId || 'ord-addr';
+    }
     const validItems = items.filter((i) => i.productId && Number(i.quantity) >= 1);
-    if (validItems.length === 0) errs.items = 'Include at least one product with quantity ≥ 1.';
+    if (validItems.length === 0) {
+      errs.items = 'Include at least one product with quantity ≥ 1.';
+      firstFieldId = firstFieldId || 'ord-prod-0';
+    }
     setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
+    return { valid: Object.keys(errs).length === 0, errors: errs, firstFieldId };
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
-    if (!validate()) return;
+    const result = validate();
+    if (!result.valid) {
+      const summary = Object.values(result.errors).join(' ');
+      setSubmitError(summary);
+      toast.error('Please complete required order details', summary);
+      if (result.firstFieldId) {
+        const el = document.getElementById(result.firstFieldId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus({ preventScroll: true });
+        }
+      }
+      return;
+    }
 
     const payload = {
       customerName: customerName.trim(),
@@ -183,7 +227,7 @@ export default function CreateOrderPage() {
         `Assigned to ${order.allocatedWarehouseCode} and inventory reserved.`
       );
       // Refresh catalog stock snapshot so subsequent orders see updated levels
-      loadCatalog();
+      loadCatalog(false);
     } catch (err) {
       const parsed = extractApiError(err);
       if (parsed.fieldErrors) setFieldErrors(parsed.fieldErrors);
@@ -196,8 +240,8 @@ export default function CreateOrderPage() {
 
   const resetForNewOrder = () => {
     setCreatedOrder(null);
-    setCustomerName('');
-    setCustomerEmail('');
+    setCustomerName(isCustomer ? user?.fullName || '' : '');
+    setCustomerEmail(isCustomer ? user?.email || '' : '');
     setShippingAddress('');
     setPreview(null);
     setPreviewError('');
@@ -312,7 +356,7 @@ export default function CreateOrderPage() {
               <RotateCcw className="h-4 w-4" /> Place Another Order
             </button>
             <Link to="/orders" className="btn-primary">
-              <ClipboardList className="h-4 w-4" /> View Order Ledger
+              <ClipboardList className="h-4 w-4" /> {isCustomer ? 'View My Orders' : 'View Order Ledger'}
             </Link>
           </div>
         </div>
@@ -328,7 +372,7 @@ export default function CreateOrderPage() {
         description="Submit an order to automatically assign the best fulfilment hub (or split across hubs if needed) and reserve stock immediately."
       />
 
-      {loadError && <ErrorBanner message={loadError} onRetry={loadCatalog} />}
+      {loadError && <ErrorBanner message={loadError} onRetry={() => loadCatalog(false)} />}
 
       {submitError && (
         <div
@@ -359,7 +403,10 @@ export default function CreateOrderPage() {
                   id="ord-name"
                   type="text"
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (fieldErrors.customerName) setFieldErrors((prev) => ({ ...prev, customerName: '' }));
+                  }}
                   placeholder="Priya Nair"
                   className="field-input"
                 />
@@ -371,7 +418,10 @@ export default function CreateOrderPage() {
                   id="ord-email"
                   type="email"
                   value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerEmail(e.target.value);
+                    if (fieldErrors.customerEmail) setFieldErrors((prev) => ({ ...prev, customerEmail: '' }));
+                  }}
                   placeholder="priya@example.com"
                   className="field-input"
                 />
@@ -385,7 +435,10 @@ export default function CreateOrderPage() {
                 id="ord-addr"
                 rows={2}
                 value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
+                onChange={(e) => {
+                  setShippingAddress(e.target.value);
+                  if (fieldErrors.shippingAddress) setFieldErrors((prev) => ({ ...prev, shippingAddress: '' }));
+                }}
                 placeholder="44 Bandra West, Mumbai, Maharashtra 400050"
                 className="field-input resize-none"
               />
@@ -579,6 +632,16 @@ export default function CreateOrderPage() {
                 </div>
               </div>
 
+              {submitError && (
+                <div
+                  role="alert"
+                  className="rounded-md border border-burgundy/30 bg-burgundy-soft/70 p-3 text-xs text-burgundy leading-relaxed flex items-start gap-2"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting || loading || products.length === 0}
@@ -587,6 +650,14 @@ export default function CreateOrderPage() {
                 {submitting ? 'Allocating & Reserving Stock…' : 'Place Order & Reserve Stock'}
                 {!submitting && <ArrowRight className="h-4 w-4" />}
               </button>
+              {!submitting && loading && (
+                <p className="text-[11px] text-ink-muted text-center">Loading product catalogue…</p>
+              )}
+              {!submitting && !loading && products.length === 0 && (
+                <p className="text-[11px] text-burgundy text-center">
+                  No active products loaded. Refresh the catalogue to place an order.
+                </p>
+              )}
               <p className="text-[11px] text-ink-muted leading-relaxed text-center">
                 Orders reserve available stock immediately with built-in protection against overselling.
               </p>

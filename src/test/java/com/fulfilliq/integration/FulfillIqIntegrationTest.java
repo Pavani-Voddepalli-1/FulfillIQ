@@ -385,6 +385,54 @@ class FulfillIqIntegrationTest {
         assertEquals(0, restored.getQuantityReserved());
     }
 
+    @Test
+    @DisplayName("Customer order placement reserves stock, records allocation/ledger/audit, and appears in My Orders")
+    void customerOrderPersistsReservesStockAndAppearsInMyOrders() throws Exception {
+        RegisterRequest regReq = new RegisterRequest(
+                "Aarav Customer", "aarav.buyer@test.com", "BuyerPass!123", "+91 98000 22222", Role.CUSTOMER);
+        String regBody = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(regReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String customerToken = objectMapper.readTree(regBody).get("accessToken").asText();
+
+        PlaceOrderRequest orderReq = new PlaceOrderRequest(
+                "Aarav Customer", "aarav.buyer@test.com", "22 Indiranagar, Bengaluru 560038",
+                List.of(new OrderItemRequest(keyboard.getId(), 2)), PaymentMethod.CASH_ON_DELIVERY);
+        String orderBody = mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(orderReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ALLOCATED"))
+                .andExpect(jsonPath("$.paymentMethod").value("CASH_ON_DELIVERY"))
+                .andExpect(jsonPath("$.paymentStatus").value("COD_PENDING"))
+                .andReturn().getResponse().getContentAsString();
+        OrderResponse placed = objectMapper.readValue(orderBody, OrderResponse.class);
+
+        // Verify persisted order, allocation record, stock reservation, movement ledger & audit log
+        assertTrue(orderRepository.findById(placed.id()).isPresent());
+        assertEquals(1, orderAllocationRepository.findByOrderId(placed.id()).size());
+        Inventory reservedInv = inventoryRepository
+                .findByWarehouseIdAndProductId(placed.allocatedWarehouseId(), keyboard.getId())
+                .orElseThrow();
+        assertEquals(2, reservedInv.getQuantityReserved());
+        assertTrue(movementRepository.findAll().stream()
+                .anyMatch(m -> m.getMovementType() == MovementType.RESERVATION
+                        && String.valueOf(placed.id()).equals(m.getReferenceId())));
+        assertTrue(auditLogRepository.findAll().stream()
+                .anyMatch(a -> "ORDER_PLACED".equals(a.getAction())
+                        && String.valueOf(placed.id()).equals(a.getEntityId())));
+
+        // Verify order is immediately visible in the customer's My Orders endpoint
+        mockMvc.perform(get("/api/orders")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].orderNumber").value(placed.orderNumber()));
+    }
+
     private String loginAndGetToken(String email, String password) throws Exception {
         String body = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
