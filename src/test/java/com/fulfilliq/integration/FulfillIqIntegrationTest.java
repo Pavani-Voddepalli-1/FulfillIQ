@@ -16,7 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -54,6 +56,7 @@ class FulfillIqIntegrationTest {
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private PasswordResetTokenRepository tokenRepository;
     @Autowired private OrderService orderService;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     private Warehouse mumbai, pune, bengaluru;
     private Product keyboard, monitor;
@@ -431,6 +434,36 @@ class FulfillIqIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].orderNumber").value(placed.orderNumber()));
+    }
+
+    @Test
+    @DisplayName("V6 status check constraint accepts all OrderStatus values plus legacy SHIPPED and rejects invalid values")
+    void statusCheckConstraintSupportsFullLifecycleAndLegacyShipped() {
+        OrderResponse placed = orderService.placeOrder(new PlaceOrderRequest(
+                "Lifecycle Check", "lifecycle@test.com", "10 MG Road, Pune",
+                List.of(new OrderItemRequest(keyboard.getId(), 1))));
+
+        try {
+            // Every OrderStatus enum value must be accepted by customer_orders_status_check
+            for (OrderStatus status : OrderStatus.values()) {
+                jdbcTemplate.update("UPDATE customer_orders SET status = ? WHERE id = ?", status.name(), placed.id());
+                String persisted = jdbcTemplate.queryForObject(
+                        "SELECT status FROM customer_orders WHERE id = ?", String.class, placed.id());
+                assertEquals(status.name(), persisted);
+            }
+
+            // Legacy V1 status must remain valid for backward compatibility
+            jdbcTemplate.update("UPDATE customer_orders SET status = ? WHERE id = ?", "SHIPPED", placed.id());
+            assertEquals("SHIPPED", jdbcTemplate.queryForObject(
+                    "SELECT status FROM customer_orders WHERE id = ?", String.class, placed.id()));
+
+            // Invalid status must be rejected by the check constraint
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    jdbcTemplate.update("UPDATE customer_orders SET status = ? WHERE id = ?", "INVALID_STATUS", placed.id()));
+        } finally {
+            // Restore valid enum status so subsequent tests can cleanly delete via JPA
+            jdbcTemplate.update("UPDATE customer_orders SET status = 'ALLOCATED' WHERE id = ?", placed.id());
+        }
     }
 
     private String loginAndGetToken(String email, String password) throws Exception {
