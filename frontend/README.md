@@ -64,12 +64,12 @@ Keep `VITE_API_BASE_URL=/api` and add a rewrite rule on your hosting platform:
     ]
   }
   ```
-- **Render Static Site**:
+- **Render Static Site** (also codified in [../render.yaml](../render.yaml)):
   - Build Command: `npm install && npm run build`
   - Publish Directory: `dist` (Root Directory: `frontend`)
+  - Environment Variable: `VITE_API_BASE_URL=https://fulfilliq.onrender.com/api` (calls the backend directly so API requests are never rewritten to `/index.html`)
   - Redirects/Rewrites:
-    - `/api/*` → `https://fulfilliq.onrender.com/api/*` (Rewrite)
-    - `/*` → `/index.html` (Rewrite)
+    - `/*` → `/index.html` (`Rewrite`) — Render automatically serves existing static assets directly and does not support rewriting to external `https://` URLs.
 - **Netlify** (`frontend/public/_redirects`):
   ```text
   /api/*  https://fulfilliq.onrender.com/api/:splat  200
