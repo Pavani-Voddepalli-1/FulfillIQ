@@ -5,6 +5,7 @@ import { extractApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import PageHeader from '../components/PageHeader';
+import ProductImage from '../components/ProductImage';
 import StatusBadge from '../components/StatusBadge';
 import Modal from '../components/Modal';
 import ErrorBanner from '../components/ErrorBanner';
@@ -292,7 +293,7 @@ export default function InventoryPage() {
           {filteredProducts.map((p) => (
             <article key={p.id} className="paper-panel overflow-hidden flex flex-col">
               <div className="aspect-[16/10] bg-ivory border-b border-sand overflow-hidden">
-                <img src={p.imageUrl || '/assets/product-keyboard.jpg'} alt={p.name} className="h-full w-full object-cover" />
+                <ProductImage src={p.imageUrl} alt={p.name} className="h-full w-full object-cover" />
               </div>
               <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
                 <div>

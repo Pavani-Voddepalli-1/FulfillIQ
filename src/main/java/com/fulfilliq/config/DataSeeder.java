@@ -163,7 +163,42 @@ public class DataSeeder implements ApplicationRunner {
                     warehouseRepository.save(w);
                 }
             });
+
+            // Non-destructively backfill missing product images on existing databases
+            productRepository.findAll().forEach(p -> {
+                if (p.getImageUrl() == null || p.getImageUrl().isBlank()) {
+                    String resolved = resolveDefaultProductImage(p.getSku(), p.getName());
+                    if (resolved != null) {
+                        p.setImageUrl(resolved);
+                        productRepository.save(p);
+                    }
+                }
+            });
         }
+    }
+
+    private String resolveDefaultProductImage(String sku, String name) {
+        String s = sku == null ? "" : sku.trim().toLowerCase();
+        String n = name == null ? "" : name.trim().toLowerCase();
+        if (s.equals("elec-kb-01") || n.contains("keyboard") || s.contains("keyboard")) {
+            return "/assets/product-keyboard.jpg";
+        }
+        if (s.equals("elec-ms-02") || n.contains("mouse") || s.contains("mouse")) {
+            return "/assets/product-mouse.jpg";
+        }
+        if (s.equals("elec-hd-03") || n.contains("headset") || n.contains("headphone") || s.contains("headset")) {
+            return "/assets/product-headset.jpg";
+        }
+        if (s.equals("elec-mn-04") || n.contains("monitor") || n.contains("display") || s.contains("monitor")) {
+            return "/assets/product-monitor.jpg";
+        }
+        if (s.equals("acc-hub-05") || n.contains("hub") || s.contains("hub")) {
+            return "/assets/product-hub.jpg";
+        }
+        if (n.contains("laptop") || s.contains("laptop")) {
+            return "/assets/product-laptop.jpg";
+        }
+        return null;
     }
 
     private void seedDemoUsers() {

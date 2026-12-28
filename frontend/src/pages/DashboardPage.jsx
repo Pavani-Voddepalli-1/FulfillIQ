@@ -29,6 +29,7 @@ import { fulfillIqApi } from '../api/fulfillIqApi';
 import { extractApiError } from '../api/client';
 import { ROLE_LABELS, useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
+import ProductImage from '../components/ProductImage';
 import MetricCard from '../components/MetricCard';
 import StatusBadge from '../components/StatusBadge';
 import ErrorBanner from '../components/ErrorBanner';
@@ -157,8 +158,8 @@ export default function DashboardPage() {
                 className="paper-panel overflow-hidden group transition-all duration-200 hover:border-divider hover:shadow-elevated/40"
               >
                 <div className="aspect-[4/3] bg-ivory overflow-hidden border-b border-sand">
-                  <img
-                    src={p.imageUrl || '/assets/product-keyboard.jpg'}
+                  <ProductImage
+                    src={p.imageUrl}
                     alt={p.name}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                   />

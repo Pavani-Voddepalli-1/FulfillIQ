@@ -37,7 +37,7 @@ export function CartProvider({ children }) {
           sku: product.sku,
           name: product.name,
           unitPrice: Number(product.unitPrice),
-          imageUrl: product.imageUrl || '/assets/product-keyboard.jpg',
+          imageUrl: product.imageUrl || null,
           category: product.category || 'General',
           quantity: qty,
         },

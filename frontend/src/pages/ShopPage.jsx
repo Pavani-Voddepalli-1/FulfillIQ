@@ -6,6 +6,7 @@ import { extractApiError } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import PageHeader from '../components/PageHeader';
+import ProductImage from '../components/ProductImage';
 import Modal from '../components/Modal';
 import Drawer from '../components/Drawer';
 import ErrorBanner from '../components/ErrorBanner';
@@ -150,8 +151,8 @@ export default function ShopPage() {
                 onClick={() => setSelectedProduct(product)}
                 className="aspect-[16/11] bg-ivory border-b border-sand overflow-hidden text-left"
               >
-                <img
-                  src={product.imageUrl || '/assets/product-keyboard.jpg'}
+                <ProductImage
+                  src={product.imageUrl}
                   alt={product.name}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
@@ -208,8 +209,8 @@ export default function ShopPage() {
         {selectedProduct && (
           <div className="space-y-4">
             <div className="aspect-[16/10] bg-ivory rounded-md overflow-hidden border border-sand">
-              <img
-                src={selectedProduct.imageUrl || '/assets/product-keyboard.jpg'}
+              <ProductImage
+                src={selectedProduct.imageUrl}
                 alt={selectedProduct.name}
                 className="h-full w-full object-cover"
               />
@@ -254,11 +255,14 @@ export default function ShopPage() {
             <div className="divide-y divide-sand border-b border-sand">
               {cartItems.map((item) => (
                 <div key={item.productId} className="py-4 flex items-center gap-3.5">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="h-14 w-14 rounded border border-sand object-cover shrink-0 bg-ivory"
-                  />
+                  <div className="h-14 w-14 rounded border border-sand overflow-hidden shrink-0 bg-ivory">
+                    <ProductImage
+                      src={products.find((p) => p.id === item.productId)?.imageUrl || item.imageUrl}
+                      alt={item.name}
+                      className="h-full w-full object-cover"
+                      iconClassName="h-5 w-5 opacity-55"
+                    />
+                  </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-sm text-ink truncate">{item.name}</p>
                     <p className="text-xs text-ink-muted tabular-nums">
